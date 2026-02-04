@@ -6,6 +6,16 @@ import '@tensorflow/tfjs-backend-webgl';
 import '@tensorflow/tfjs-backend-cpu';
 import { Exercise } from '../types';
 import { PoseGuide } from './PoseGuide';
+import {
+  Camera,
+  CameraOff,
+  Loader2,
+  AlertTriangle,
+  CheckCircle,
+  XCircle,
+  Info,
+  Sparkles
+} from 'lucide-react';
 
 interface Position {
   x: number;
@@ -17,26 +27,84 @@ interface PoseCameraProps {
   onValidated: () => void;
 }
 
-function drawKeypoints(keypoints: posenet.Keypoint[], ctx: CanvasRenderingContext2D) {
+// Feedback status type for visual styling
+type FeedbackStatus = 'success' | 'warning' | 'error' | 'info';
+
+// Dynamic skeleton colors based on pose correctness
+const SKELETON_COLORS = {
+  correct: '#10B981', // success green
+  incorrect: '#F59E0B', // warning amber
+  error: '#EF4444', // error red
+  default: '#0891B2', // primary teal
+};
+
+function drawKeypoints(
+  keypoints: posenet.Keypoint[],
+  ctx: CanvasRenderingContext2D,
+  isCorrect: boolean,
+  hasRequiredPoints: boolean
+) {
+  const color = !hasRequiredPoints
+    ? SKELETON_COLORS.error
+    : isCorrect
+      ? SKELETON_COLORS.correct
+      : SKELETON_COLORS.incorrect;
+
   keypoints.forEach(keypoint => {
     if (keypoint.score > 0.5) {
       const { x, y } = keypoint.position;
+
+      // Outer glow effect
       ctx.beginPath();
-      ctx.arc(x, y, 5, 0, 2 * Math.PI);
-      ctx.fillStyle = 'aqua';
+      ctx.arc(x, y, 10, 0, 2 * Math.PI);
+      ctx.fillStyle = `${color}33`; // 20% opacity
+      ctx.fill();
+
+      // Inner point
+      ctx.beginPath();
+      ctx.arc(x, y, 6, 0, 2 * Math.PI);
+      ctx.fillStyle = color;
+      ctx.fill();
+
+      // Center highlight
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, 2 * Math.PI);
+      ctx.fillStyle = '#FFFFFF';
       ctx.fill();
     }
   });
 }
 
-function drawSkeleton(adjacentKeyPoints: [posenet.Keypoint, posenet.Keypoint][], ctx: CanvasRenderingContext2D) {
+function drawSkeleton(
+  adjacentKeyPoints: [posenet.Keypoint, posenet.Keypoint][],
+  ctx: CanvasRenderingContext2D,
+  isCorrect: boolean,
+  hasRequiredPoints: boolean
+) {
+  const color = !hasRequiredPoints
+    ? SKELETON_COLORS.error
+    : isCorrect
+      ? SKELETON_COLORS.correct
+      : SKELETON_COLORS.incorrect;
+
   adjacentKeyPoints.forEach(([start, end]) => {
     if (start.score > 0.5 && end.score > 0.5) {
+      // Shadow/glow effect
       ctx.beginPath();
       ctx.moveTo(start.position.x, start.position.y);
       ctx.lineTo(end.position.x, end.position.y);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = 'aqua';
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = `${color}44`; // 27% opacity
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Main line
+      ctx.beginPath();
+      ctx.moveTo(start.position.x, start.position.y);
+      ctx.lineTo(end.position.x, end.position.y);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = color;
+      ctx.lineCap = 'round';
       ctx.stroke();
     }
   });
@@ -56,25 +124,116 @@ function getMidpoint(a: Position, b: Position): Position {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
+// Circular Progress Ring Component
+function CircularProgress({ progress, size = 80, strokeWidth = 6 }: { progress: number; size?: number; strokeWidth?: number }) {
+  const radius = (size - strokeWidth) / 2;
+  const circumference = radius * 2 * Math.PI;
+  const offset = circumference - (progress / 100) * circumference;
+
+  return (
+    <div className="relative" style={{ width: size, height: size }}>
+      <svg className="transform -rotate-90" width={size} height={size}>
+        {/* Background circle */}
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke="currentColor"
+          strokeWidth={strokeWidth}
+          fill="none"
+          className="text-primary-200"
+        />
+        {/* Progress circle */}
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke="currentColor"
+          strokeWidth={strokeWidth}
+          fill="none"
+          strokeLinecap="round"
+          className={progress >= 100 ? 'text-success-500' : 'text-primary-500'}
+          style={{
+            strokeDasharray: circumference,
+            strokeDashoffset: offset,
+            transition: 'stroke-dashoffset 0.2s ease-out',
+          }}
+        />
+      </svg>
+      {/* Center text */}
+      <div className="absolute inset-0 flex items-center justify-center">
+        <span className={`text-lg font-bold ${progress >= 100 ? 'text-success-600' : 'text-primary-700'}`}>
+          {Math.round(progress)}%
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// Success Celebration Component
+function SuccessCelebration({ show }: { show: boolean }) {
+  if (!show) return null;
+
+  return (
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-success-500/20 backdrop-blur-sm animate-fade-in">
+      <div className="text-center animate-scale-in">
+        <div className="w-24 h-24 mx-auto mb-4 rounded-full bg-success-500 flex items-center justify-center shadow-lg">
+          <Sparkles className="w-12 h-12 text-white" />
+        </div>
+        <h3 className="text-2xl font-bold text-success-700 mb-2">Mükemmel!</h3>
+        <p className="text-success-600">Egzersiz başarıyla tamamlandı</p>
+      </div>
+    </div>
+  );
+}
+
 export function PoseCamera({ exercise, onValidated }: PoseCameraProps) {
   const webcamRef = useRef<Webcam>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [net, setNet] = useState<posenet.PoseNet | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [correctPoseCount, setCorrectPoseCount] = useState(0);
   const [feedback, setFeedback] = useState<string>('');
+  const [feedbackStatus, setFeedbackStatus] = useState<FeedbackStatus>('info');
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+  const [modelLoading, setModelLoading] = useState(true);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [currentStep, setCurrentStep] = useState(0);
+  const [isCorrectPose, setIsCorrectPose] = useState(false);
+  const [hasRequiredPoints, setHasRequiredPoints] = useState(true);
+  const [dimensions, setDimensions] = useState({ width: 640, height: 480 });
   const requestRef = useRef<number>();
 
+  // Responsive dimensions based on container
+  useEffect(() => {
+    const updateDimensions = () => {
+      if (containerRef.current) {
+        const containerWidth = containerRef.current.offsetWidth;
+        const maxWidth = Math.min(containerWidth, 640);
+        const height = Math.round(maxWidth * 0.75); // 4:3 aspect ratio
+        setDimensions({ width: maxWidth, height });
+      }
+    };
+
+    updateDimensions();
+    window.addEventListener('resize', updateDimensions);
+    return () => window.removeEventListener('resize', updateDimensions);
+  }, []);
+
   const videoConstraints = {
-    width: 640,
-    height: 480,
+    width: dimensions.width,
+    height: dimensions.height,
     facingMode: 'user',
   };
 
   const loadPoseNet = useCallback(async () => {
     try {
+      setModelLoading(true);
+      setFeedback('AI modeli yükleniyor...');
+      setFeedbackStatus('info');
+
       let backendReady = false;
       for (const backend of ['webgl', 'cpu'] as const) {
         try {
@@ -95,15 +254,20 @@ export function PoseCamera({ exercise, onValidated }: PoseCameraProps) {
       const loadedNet = await posenet.load({
         architecture: 'MobileNetV1',
         outputStride: 16,
-        inputResolution: { width: 640, height: 480 },
+        inputResolution: { width: dimensions.width, height: dimensions.height },
         multiplier: 0.75,
       });
       setNet(loadedNet);
+      setFeedback('Model hazır! Kamerayı başlatın.');
+      setFeedbackStatus('success');
+      setModelLoading(false);
     } catch (error) {
       console.error('PoseNet loading error:', error);
       setFeedback('Model yüklenirken bir hata oluştu');
+      setFeedbackStatus('error');
+      setModelLoading(false);
     }
-  }, []);
+  }, [dimensions.width, dimensions.height]);
 
   useEffect(() => {
     loadPoseNet();
@@ -551,28 +715,59 @@ export function PoseCamera({ exercise, onValidated }: PoseCameraProps) {
     }
 
     const pose = await net.estimateSinglePose(video);
-    
+
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    // Check if required keypoints are detected
+    const requiredParts = getRequiredParts();
+    const partToKeypoint: Record<string, posenet.Keypoint | undefined> = {};
+    for (const kp of pose.keypoints) {
+      partToKeypoint[kp.part] = kp;
+    }
+    const hasAllRequired = requiredParts.every(part => {
+      const kp = partToKeypoint[part];
+      return kp && kp.score > 0.5;
+    });
+    setHasRequiredPoints(hasAllRequired);
 
     // Clear canvas and draw video frame
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    // Draw pose
-    drawKeypoints(pose.keypoints, ctx);
+    // Check pose correctness for drawing
+    const poseCorrect = validatePose(pose);
+    setIsCorrectPose(poseCorrect);
+
+    // Draw pose with dynamic colors
+    drawKeypoints(pose.keypoints, ctx, poseCorrect, hasAllRequired);
     const adjacentKeyPoints = posenet.getAdjacentKeyPoints(pose.keypoints, 0.5) as [posenet.Keypoint, posenet.Keypoint][];
-    drawSkeleton(adjacentKeyPoints, ctx);
+    drawSkeleton(adjacentKeyPoints, ctx, poseCorrect, hasAllRequired);
 
     if (isAnalyzing) {
-      const isCorrectPose = validatePose(pose);
-      setFeedback(getFeedback(pose));
-      
-      if (isCorrectPose) {
+      const feedbackText = getFeedback(pose);
+      setFeedback(feedbackText);
+
+      // Set feedback status based on pose state
+      if (!hasAllRequired) {
+        setFeedbackStatus('error');
+      } else if (poseCorrect) {
+        setFeedbackStatus('success');
+        // Update step progress
+        setCurrentStep(prev => Math.min(prev + 1, 2));
+      } else {
+        setFeedbackStatus('warning');
+      }
+
+      if (poseCorrect) {
         setCorrectPoseCount(prev => {
           if (prev + 1 >= 30) { // Hold correct pose for ~1 second (30 frames)
-            onValidated();
+            setShowCelebration(true);
+            setTimeout(() => {
+              setShowCelebration(false);
+              onValidated();
+            }, 2000);
             setIsAnalyzing(false);
             return 0;
           }
@@ -584,7 +779,7 @@ export function PoseCamera({ exercise, onValidated }: PoseCameraProps) {
     }
 
     requestRef.current = requestAnimationFrame(detectPose);
-  }, [net, isAnalyzing, onValidated, validatePose, getFeedback]);
+  }, [net, isAnalyzing, onValidated, validatePose, getFeedback, getRequiredParts]);
 
   useEffect(() => {
     if (net && hasPermission !== false) {
@@ -601,81 +796,192 @@ export function PoseCamera({ exercise, onValidated }: PoseCameraProps) {
     if (net && hasPermission) setIsAnalyzing(true);
   }, [net, hasPermission]);
 
+  // Feedback card styles based on status
+  const getFeedbackStyles = () => {
+    switch (feedbackStatus) {
+      case 'success':
+        return {
+          bg: 'bg-success-50 border-success-200',
+          icon: <CheckCircle className="w-5 h-5 text-success-500" />,
+          text: 'text-success-700',
+        };
+      case 'warning':
+        return {
+          bg: 'bg-warning-50 border-warning-200',
+          icon: <AlertTriangle className="w-5 h-5 text-warning-500" />,
+          text: 'text-warning-700',
+        };
+      case 'error':
+        return {
+          bg: 'bg-error-50 border-error-200',
+          icon: <XCircle className="w-5 h-5 text-error-500" />,
+          text: 'text-error-700',
+        };
+      default:
+        return {
+          bg: 'bg-primary-50 border-primary-200',
+          icon: <Info className="w-5 h-5 text-primary-500" />,
+          text: 'text-primary-700',
+        };
+    }
+  };
+
+  const feedbackStyles = getFeedbackStyles();
+
   return (
-    <div>
-      <PoseGuide exercise={exercise} />
-      
-      <div className="relative">
-        {hasPermission === false && (
-          <div className="bg-red-50 p-4 rounded-lg mb-4">
-            <p className="text-red-600">
-              Kamera izni gerekli. Lütfen tarayıcı ayarlarından kamera iznini etkinleştirin.
-            </p>
-          </div>
-        )}
-
-        {hasPermission === null && (
-          <div className="bg-yellow-50 p-4 rounded-lg mb-4">
-            <p className="text-yellow-600">
-              Kamera izni bekleniyor...
-            </p>
-          </div>
-        )}
-
-        <div className="relative w-[640px] h-[480px]">
-          <Webcam
-            ref={webcamRef}
-            audio={false}
-            width={640}
-            height={480}
-            videoConstraints={videoConstraints}
-            className="absolute top-0 left-0 z-10"
-            mirrored={true}
-            muted={true}
-            playsInline={true}
-            onUserMedia={() => {
-              streamRef.current = webcamRef.current?.stream ?? null;
-              setHasPermission(true);
-            }}
-            onUserMediaError={(err) => {
-              console.error('Webcam error:', err);
-              streamRef.current = null;
-              setHasPermission(false);
-              setFeedback('Kamera erişiminde hata oluştu');
-            }}
-          />
-          <canvas
-            ref={canvasRef}
-            width={640}
-            height={480}
-            className="absolute top-0 left-0 z-20"
-          />
-        </div>
-
-        <div className="mt-4 space-y-2">
-          <div className="flex justify-between items-center">
-            <div>
-              <div className="text-blue-600">
-                {correctPoseCount > 0 ? (
-                  <div className="flex items-center">
-                    <div className="w-32 h-2 bg-gray-200 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-green-500 transition-all duration-300"
-                        style={{ width: `${Math.floor(correctPoseCount / 30 * 100)}%` }}
-                      />
-                    </div>
-                    <span className="ml-2">
-                      {Math.floor(correctPoseCount / 30 * 100)}%
-                    </span>
-                  </div>
-                ) : (
-                  <span>{feedback}</span>
-                )}
+    <div className="flex flex-col h-full min-h-0">
+      {/* Camera Container - Takes all available space */}
+      <div ref={containerRef} className="flex-1 flex flex-col min-h-0 relative">
+        {/* Loading State */}
+        {modelLoading && (
+          <div className="flex-1 flex items-center justify-center">
+            <div className="text-center p-4">
+              <div className="w-14 h-14 mx-auto mb-3 rounded-xl bg-white/90 flex items-center justify-center shadow-card">
+                <Loader2 className="w-7 h-7 text-primary-500 animate-spin" />
               </div>
+              <h3 className="text-base font-semibold text-primary-900 mb-1">AI Modeli Yükleniyor</h3>
+              <p className="text-xs text-primary-600">Lütfen bekleyin...</p>
             </div>
           </div>
-        </div>
+        )}
+
+        {/* Permission Denied State */}
+        {!modelLoading && hasPermission === false && (
+          <div className="flex-1 flex items-center justify-center p-4">
+            <div className="text-center max-w-xs">
+              <div className="w-14 h-14 mx-auto mb-3 rounded-xl bg-error-100 flex items-center justify-center">
+                <CameraOff className="w-7 h-7 text-error-500" />
+              </div>
+              <h3 className="text-base font-semibold text-error-700 mb-1">Kamera İzni Gerekli</h3>
+              <p className="text-xs text-error-600 mb-3">
+                Lütfen tarayıcı ayarlarından kamera iznini etkinleştirin.
+              </p>
+              <button
+                onClick={() => window.location.reload()}
+                className="btn-primary text-sm py-2 px-4"
+              >
+                <Camera className="w-4 h-4" />
+                <span>Tekrar Dene</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Permission Pending State */}
+        {!modelLoading && hasPermission === null && (
+          <div className="flex-1 flex items-center justify-center p-4">
+            <div className="text-center">
+              <div className="w-14 h-14 mx-auto mb-3 rounded-xl bg-warning-100 flex items-center justify-center animate-pulse">
+                <Camera className="w-7 h-7 text-warning-500" />
+              </div>
+              <h3 className="text-base font-semibold text-warning-700 mb-1">Kamera İzni Bekleniyor</h3>
+              <p className="text-xs text-warning-600">Lütfen kamera iznini onaylayın...</p>
+            </div>
+          </div>
+        )}
+
+        {/* Camera View */}
+        {!modelLoading && (
+          <div className="flex-1 flex flex-col min-h-0">
+            <div
+              className="relative flex-1 rounded-xl overflow-hidden bg-primary-900"
+              style={{ minHeight: 0 }}
+            >
+              <Webcam
+                ref={webcamRef}
+                audio={false}
+                width={dimensions.width}
+                height={dimensions.height}
+                videoConstraints={videoConstraints}
+                className="absolute inset-0 z-10 w-full h-full object-cover"
+                mirrored={true}
+                muted={true}
+                playsInline={true}
+                onUserMedia={() => {
+                  streamRef.current = webcamRef.current?.stream ?? null;
+                  setHasPermission(true);
+                  setFeedback('Egzersiz pozisyonunu alın');
+                  setFeedbackStatus('info');
+                }}
+                onUserMediaError={(err) => {
+                  console.error('Webcam error:', err);
+                  streamRef.current = null;
+                  setHasPermission(false);
+                  setFeedback('Kamera erişiminde hata oluştu');
+                  setFeedbackStatus('error');
+                }}
+              />
+              <canvas
+                ref={canvasRef}
+                width={dimensions.width}
+                height={dimensions.height}
+                className="absolute inset-0 z-20 w-full h-full"
+              />
+
+              {/* Success Celebration Overlay */}
+              <SuccessCelebration show={showCelebration} />
+
+              {/* Progress Ring Overlay - Larger and centered when close */}
+              {correctPoseCount > 0 && !showCelebration && (
+                <div className="absolute top-3 right-3 z-30 animate-scale-in">
+                  <CircularProgress
+                    progress={Math.floor(correctPoseCount / 30 * 100)}
+                    size={60}
+                    strokeWidth={4}
+                  />
+                </div>
+              )}
+
+              {/* Corner Status Badge */}
+              {hasPermission && !showCelebration && (
+                <div className="absolute top-3 left-3 z-30">
+                  <div className={`px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1 shadow-lg ${
+                    isCorrectPose
+                      ? 'bg-success-500 text-white'
+                      : hasRequiredPoints
+                        ? 'bg-warning-500 text-white'
+                        : 'bg-error-500 text-white'
+                  }`}>
+                    {isCorrectPose ? (
+                      <>
+                        <CheckCircle className="w-3 h-3" />
+                        <span>Doğru</span>
+                      </>
+                    ) : hasRequiredPoints ? (
+                      <>
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>Ayarlayın</span>
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="w-3 h-3" />
+                        <span>Görünür Olun</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Bottom Feedback Overlay - Inside camera */}
+              {hasPermission && feedback && !showCelebration && (
+                <div className="absolute bottom-0 left-0 right-0 z-30 p-3">
+                  <div className={`p-3 rounded-xl border backdrop-blur-sm flex items-center gap-2 ${feedbackStyles.bg} bg-opacity-95`}>
+                    <span className="flex-shrink-0">{feedbackStyles.icon}</span>
+                    <p className={`text-sm font-medium ${feedbackStyles.text}`}>{feedback}</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Compact Exercise Guide - Below camera */}
+      {hasPermission && !showCelebration && (
+        <div className="flex-shrink-0 mt-3">
+          <PoseGuide exercise={exercise} currentStep={currentStep} isCorrect={isCorrectPose && correctPoseCount > 10} />
+        </div>
+      )}
     </div>
   );
 } 

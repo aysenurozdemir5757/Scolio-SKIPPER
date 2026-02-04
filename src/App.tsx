@@ -8,6 +8,7 @@ import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { Profile } from './pages/Profile';
 import { Exercises } from './pages/Exercises';
+import { AIPractice } from './pages/AIPractice';
 import { DailyTracker } from './pages/DailyTracker';
 import { Physiotherapists } from './pages/Physiotherapists';
 
@@ -26,6 +27,8 @@ function App() {
               <Route path="/daily-tracker" element={<DailyTracker />} />
               <Route path="/physiotherapists" element={<Physiotherapists />} />
             </Route>
+            {/* Full-screen AI Practice page without Layout */}
+            <Route path="/practice/:exerciseId" element={<AIPractice />} />
           </Route>
         </Routes>
       </Router>

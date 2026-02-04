@@ -1,11 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ExerciseCard } from '../components/ExerciseCard';
-import { PoseCamera } from '../components/PoseCamera';
 import { Exercise } from '../types';
-import {
-  Dumbbell, X, Filter, ChevronDown, Sparkles,
-  Check, AlertCircle
-} from 'lucide-react';
+import { Dumbbell, Filter, Check } from 'lucide-react';
 
 const defaultExercises: Exercise[] = [
   {
@@ -90,10 +87,23 @@ const defaultExercises: Exercise[] = [
 const categories = ['Tüm Kategoriler', 'Üst Vücut', 'Alt Vücut', 'Tüm Vücut'];
 
 export function Exercises() {
+  const navigate = useNavigate();
   const [exercises, setExercises] = useState<Exercise[]>(defaultExercises);
-  const [showCamera, setShowCamera] = useState<boolean>(false);
-  const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tüm Kategoriler');
+
+  // Check for completed exercises from localStorage on mount
+  useEffect(() => {
+    const completedExercises = JSON.parse(localStorage.getItem('completedExercises') || '[]');
+    if (completedExercises.length > 0) {
+      setExercises(prevExercises =>
+        prevExercises.map(exercise =>
+          completedExercises.includes(exercise.id)
+            ? { ...exercise, aiValidated: true, isCompleted: true }
+            : exercise
+        )
+      );
+    }
+  }, []);
 
   const handleComplete = (id: string) => {
     setExercises(prevExercises =>
@@ -106,27 +116,8 @@ export function Exercises() {
   };
 
   const handleStartCamera = (id: string) => {
-    setSelectedExerciseId(id);
-    setShowCamera(true);
+    navigate(`/practice/${id}`);
   };
-
-  const handlePoseValidated = () => {
-    if (selectedExerciseId) {
-      setExercises(prevExercises =>
-        prevExercises.map(exercise =>
-          exercise.id === selectedExerciseId
-            ? { ...exercise, aiValidated: true, isCompleted: true }
-            : exercise
-        )
-      );
-      setTimeout(() => {
-        setShowCamera(false);
-        setSelectedExerciseId(null);
-      }, 1000);
-    }
-  };
-
-  const selectedExercise = exercises.find(ex => ex.id === selectedExerciseId);
 
   const filteredExercises = selectedCategory === 'Tüm Kategoriler'
     ? exercises
@@ -187,65 +178,6 @@ export function Exercises() {
           ))}
         </div>
       </div>
-
-      {/* Camera Modal */}
-      {showCamera && selectedExercise && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in">
-          {/* Backdrop */}
-          <div
-            className="absolute inset-0 bg-primary-950/60 backdrop-blur-sm"
-            onClick={() => {
-              setShowCamera(false);
-              setSelectedExerciseId(null);
-            }}
-          />
-
-          {/* Modal Content */}
-          <div className="relative w-full max-w-4xl card p-0 overflow-hidden animate-scale-in">
-            {/* Header */}
-            <div className="flex items-center justify-between p-4 sm:p-6 border-b border-primary-100">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-primary-100 flex items-center justify-center">
-                  <Sparkles className="w-5 h-5 text-primary-600" />
-                </div>
-                <div>
-                  <h2 className="text-lg sm:text-xl font-semibold font-heading text-primary-900">
-                    {selectedExercise.name}
-                  </h2>
-                  <p className="text-sm text-primary-500">AI Destekli Pratik</p>
-                </div>
-              </div>
-              <button
-                onClick={() => {
-                  setShowCamera(false);
-                  setSelectedExerciseId(null);
-                }}
-                className="w-10 h-10 rounded-xl bg-primary-100 hover:bg-primary-200 flex items-center justify-center text-primary-600 transition-colors cursor-pointer touch-target"
-                aria-label="Kapat"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Camera View */}
-            <div className="p-4 sm:p-6">
-              <PoseCamera
-                exercise={selectedExercise}
-                onValidated={handlePoseValidated}
-              />
-
-              {/* Instructions */}
-              <div className="mt-4 p-4 bg-primary-50 rounded-xl flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-primary-600 flex-shrink-0 mt-0.5" />
-                <p className="text-sm text-primary-700">
-                  {selectedExercise.description}. Kamera önünde pozisyonu doğru şekilde
-                  tutun, AI otomatik olarak değerlendirecektir.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Exercises Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
