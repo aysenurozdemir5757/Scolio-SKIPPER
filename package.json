@@ -12,7 +12,9 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.39.7",
     "@tensorflow-models/posenet": "^2.2.2",
-    "@tensorflow/tfjs": "^4.22.0",
+    "@tensorflow/tfjs": "3.21.0",
+    "@tensorflow/tfjs-backend-cpu": "3.21.0",
+    "@tensorflow/tfjs-backend-webgl": "3.21.0",
     "clsx": "^2.1.0",
     "date-fns": "^3.3.1",
     "lucide-react": "^0.344.0",

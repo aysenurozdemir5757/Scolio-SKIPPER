@@ -2,7 +2,10 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { UserProfile } from '../types';
 import { supabase } from '../lib/supabase';
-import { Save, Edit2, X } from 'lucide-react';
+import {
+  Save, Edit2, X, User, Mail, Calendar, Users,
+  Activity, AlertCircle, Loader2, Clock, ChevronDown
+} from 'lucide-react';
 import { PostgrestError } from '@supabase/supabase-js';
 
 export function Profile() {
@@ -15,7 +18,7 @@ export function Profile() {
 
   const getDefaultProfile = useCallback(() => {
     if (!user) return null;
-    
+
     const today = new Date();
     const defaultBirthDate = new Date(today.getFullYear() - 18, today.getMonth(), today.getDate())
       .toISOString()
@@ -183,27 +186,56 @@ export function Profile() {
     setError(null);
   };
 
+  const formatScoliosisType = (type: string) => {
+    const types: Record<string, string> = {
+      'C_SKOLYOZ': 'C Skolyoz',
+      'TERS_SKOLYOZ': 'Ters Skolyoz',
+      'S_SKOLYOZ': 'S Skolyoz',
+      'TERS_S_SKOLYOZ': 'Ters S Skolyoz',
+    };
+    return types[type] || type;
+  };
+
+  const formatGender = (gender: string) => {
+    const genders: Record<string, string> = {
+      'ERKEK': 'Erkek',
+      'KADIN': 'Kadın',
+      'DIGER': 'Diğer',
+    };
+    return genders[gender] || gender;
+  };
+
+  // Loading State
   if (!profile) {
     return (
-      <div className="max-w-2xl mx-auto p-4">
-        <div className="bg-white shadow-sm rounded-lg p-6">
+      <div className="max-w-2xl mx-auto py-2">
+        <div className="card p-6 sm:p-8">
           {error ? (
-            <div className="text-red-600 text-center">
-              <p>{error}</p>
+            <div className="text-center">
+              <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-error-100 flex items-center justify-center">
+                <AlertCircle className="w-7 h-7 text-error-500" />
+              </div>
+              <p className="text-error-700 mb-4">{error}</p>
               <button
                 onClick={loadProfile}
-                className="mt-4 px-4 py-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-200"
+                className="btn-primary touch-target"
               >
                 Tekrar Dene
               </button>
             </div>
           ) : (
-            <div className="animate-pulse space-y-4">
-              <div className="h-8 bg-gray-200 rounded w-1/3"></div>
-              <div className="space-y-3">
-                <div className="h-4 bg-gray-200 rounded"></div>
-                <div className="h-4 bg-gray-200 rounded"></div>
-                <div className="h-4 bg-gray-200 rounded"></div>
+            <div className="animate-pulse space-y-6">
+              <div className="flex items-center gap-4">
+                <div className="w-16 h-16 bg-primary-200 rounded-2xl" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-6 bg-primary-200 rounded w-1/3" />
+                  <div className="h-4 bg-primary-200 rounded w-1/2" />
+                </div>
+              </div>
+              <div className="space-y-4">
+                <div className="h-12 bg-primary-200 rounded-xl" />
+                <div className="h-12 bg-primary-200 rounded-xl" />
+                <div className="h-12 bg-primary-200 rounded-xl" />
               </div>
             </div>
           )}
@@ -213,158 +245,232 @@ export function Profile() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto p-4">
-      <div className="bg-white shadow-sm rounded-lg p-6">
+    <div className="max-w-2xl mx-auto py-2 space-y-6">
+      {/* Header Card */}
+      <div className="card p-6 sm:p-8">
+        {/* Error Message */}
         {error && (
-          <div className="mb-4 p-4 bg-red-50 text-red-600 rounded-lg">
-            {error}
+          <div className="flex items-start gap-3 p-4 mb-6 bg-error-50 border border-error-200 rounded-xl animate-scale-in">
+            <AlertCircle className="w-5 h-5 text-error-500 flex-shrink-0 mt-0.5" />
+            <p className="text-sm text-error-700">{error}</p>
           </div>
         )}
 
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-2xl font-bold text-gray-900">Profil Bilgileri</h1>
+        {/* Profile Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-2xl gradient-primary flex items-center justify-center shadow-button">
+              <User className="w-8 h-8 text-white" />
+            </div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold font-heading text-primary-900">
+                Profil Bilgileri
+              </h1>
+              <p className="text-sm text-primary-500">
+                Kişisel ve sağlık bilgileriniz
+              </p>
+            </div>
+          </div>
+
+          {/* Action Buttons */}
           {!isEditing ? (
             <button
               onClick={() => setIsEditing(true)}
-              className="flex items-center px-3 py-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100"
+              className="btn-secondary touch-target"
             >
-              <Edit2 className="w-4 h-4 mr-2" />
-              Düzenle
+              <Edit2 className="w-4 h-4" />
+              <span>Düzenle</span>
             </button>
           ) : (
             <div className="flex gap-2">
               <button
                 onClick={handleCancel}
-                className="flex items-center px-3 py-2 bg-gray-50 text-gray-600 rounded-lg hover:bg-gray-100"
+                className="btn-ghost touch-target"
               >
-                <X className="w-4 h-4 mr-2" />
-                İptal
+                <X className="w-4 h-4" />
+                <span>İptal</span>
               </button>
               <button
                 onClick={handleSave}
                 disabled={isSaving}
-                className="flex items-center px-3 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50"
+                className="btn-success touch-target"
               >
-                <Save className="w-4 h-4 mr-2" />
-                {isSaving ? 'Kaydediliyor...' : 'Kaydet'}
+                {isSaving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>{isSaving ? 'Kaydediliyor...' : 'Kaydet'}</span>
               </button>
             </div>
           )}
         </div>
-        
-        <div className="space-y-6">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              E-posta
-            </label>
-            <p className="text-gray-900">{user?.email}</p>
+
+        {/* Profile Fields */}
+        <div className="space-y-5">
+          {/* Email (Read-only) */}
+          <div className="p-4 bg-primary-50 rounded-xl">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shadow-sm">
+                <Mail className="w-5 h-5 text-primary-600" />
+              </div>
+              <div>
+                <p className="text-xs text-primary-500 mb-0.5">E-posta</p>
+                <p className="font-medium text-primary-900">{user?.email}</p>
+              </div>
+            </div>
           </div>
 
+          {/* Full Name */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Ad Soyad
-            </label>
+            <label className="label">Ad Soyad</label>
             {isEditing ? (
-              <input
-                type="text"
-                name="full_name"
-                value={formData.full_name || ''}
-                onChange={handleInputChange}
-                className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                  <User className="w-5 h-5 text-primary-400" />
+                </div>
+                <input
+                  type="text"
+                  name="full_name"
+                  value={formData.full_name || ''}
+                  onChange={handleInputChange}
+                  className="input pl-12"
+                  placeholder="Adınız Soyadınız"
+                />
+              </div>
             ) : (
-              <p className="text-gray-900">{profile.full_name}</p>
+              <div className="p-4 bg-primary-50 rounded-xl">
+                <p className="font-medium text-primary-900">
+                  {profile.full_name || '-'}
+                </p>
+              </div>
             )}
           </div>
 
+          {/* Birth Date */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Doğum Tarihi
-            </label>
+            <label className="label">Doğum Tarihi</label>
             {isEditing ? (
-              <input
-                type="date"
-                name="birth_date"
-                value={formData.birth_date || ''}
-                onChange={handleInputChange}
-                className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                  <Calendar className="w-5 h-5 text-primary-400" />
+                </div>
+                <input
+                  type="date"
+                  name="birth_date"
+                  value={formData.birth_date || ''}
+                  onChange={handleInputChange}
+                  className="input pl-12"
+                />
+              </div>
             ) : (
-              <p className="text-gray-900">
-                {new Date(profile.birth_date).toLocaleDateString('tr-TR')}
-              </p>
+              <div className="p-4 bg-primary-50 rounded-xl">
+                <p className="font-medium text-primary-900">
+                  {new Date(profile.birth_date).toLocaleDateString('tr-TR')}
+                </p>
+              </div>
             )}
           </div>
 
+          {/* Gender */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Cinsiyet
-            </label>
+            <label className="label">Cinsiyet</label>
             {isEditing ? (
-              <select
-                name="gender"
-                value={formData.gender || ''}
-                onChange={handleInputChange}
-                className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Seçiniz</option>
-                <option value="ERKEK">Erkek</option>
-                <option value="KADIN">Kadın</option>
-                <option value="DIGER">Diğer</option>
-              </select>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                  <Users className="w-5 h-5 text-primary-400" />
+                </div>
+                <select
+                  name="gender"
+                  value={formData.gender || ''}
+                  onChange={handleInputChange}
+                  className="input pl-12 pr-10 appearance-none cursor-pointer"
+                >
+                  <option value="">Seçiniz</option>
+                  <option value="ERKEK">Erkek</option>
+                  <option value="KADIN">Kadın</option>
+                  <option value="DIGER">Diğer</option>
+                </select>
+                <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
+                  <ChevronDown className="w-5 h-5 text-primary-400" />
+                </div>
+              </div>
             ) : (
-              <p className="text-gray-900">{profile.gender}</p>
+              <div className="p-4 bg-primary-50 rounded-xl">
+                <p className="font-medium text-primary-900">
+                  {formatGender(profile.gender)}
+                </p>
+              </div>
             )}
           </div>
 
+          {/* Cobb Angle */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Cobb Açısı
-            </label>
+            <label className="label">Cobb Açısı (derece)</label>
             {isEditing ? (
-              <input
-                type="number"
-                name="cobb_angle"
-                value={formData.cobb_angle || ''}
-                onChange={handleInputChange}
-                className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                  <Activity className="w-5 h-5 text-primary-400" />
+                </div>
+                <input
+                  type="number"
+                  name="cobb_angle"
+                  min="0"
+                  max="180"
+                  value={formData.cobb_angle || ''}
+                  onChange={handleInputChange}
+                  className="input pl-12"
+                  placeholder="Ör: 25"
+                />
+              </div>
             ) : (
-              <p className="text-gray-900">{profile.cobb_angle}°</p>
+              <div className="p-4 bg-primary-50 rounded-xl">
+                <p className="font-medium text-primary-900">{profile.cobb_angle}°</p>
+              </div>
             )}
           </div>
 
+          {/* Scoliosis Type */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Skolyoz Tipi
-            </label>
+            <label className="label">Skolyoz Tipi</label>
             {isEditing ? (
-              <select
-                name="scoliosis_type"
-                value={formData.scoliosis_type || ''}
-                onChange={handleInputChange}
-                className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Seçiniz</option>
-                <option value="C_SKOLYOZ">C Skolyoz</option>
-                <option value="TERS_SKOLYOZ">Ters Skolyoz</option>
-                <option value="S_SKOLYOZ">S Skolyoz</option>
-                <option value="TERS_S_SKOLYOZ">Ters S Skolyoz</option>
-              </select>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                  <Activity className="w-5 h-5 text-primary-400" />
+                </div>
+                <select
+                  name="scoliosis_type"
+                  value={formData.scoliosis_type || ''}
+                  onChange={handleInputChange}
+                  className="input pl-12 pr-10 appearance-none cursor-pointer"
+                >
+                  <option value="">Seçiniz</option>
+                  <option value="C_SKOLYOZ">C Skolyoz</option>
+                  <option value="TERS_SKOLYOZ">Ters Skolyoz</option>
+                  <option value="S_SKOLYOZ">S Skolyoz</option>
+                  <option value="TERS_S_SKOLYOZ">Ters S Skolyoz</option>
+                </select>
+                <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
+                  <ChevronDown className="w-5 h-5 text-primary-400" />
+                </div>
+              </div>
             ) : (
-              <p className="text-gray-900">
-                {profile.scoliosis_type.replace(/_/g, ' ')}
-              </p>
+              <div className="p-4 bg-primary-50 rounded-xl">
+                <p className="font-medium text-primary-900">
+                  {formatScoliosisType(profile.scoliosis_type)}
+                </p>
+              </div>
             )}
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Son Güncelleme
-            </label>
-            <p className="text-gray-500 text-sm">
-              {new Date(profile.updated_at).toLocaleString('tr-TR')}
-            </p>
+          {/* Last Updated */}
+          <div className="pt-4 border-t border-primary-100">
+            <div className="flex items-center gap-2 text-sm text-primary-500">
+              <Clock className="w-4 h-4" />
+              <span>
+                Son güncelleme: {new Date(profile.updated_at).toLocaleString('tr-TR')}
+              </span>
+            </div>
           </div>
         </div>
       </div>
